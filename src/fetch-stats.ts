@@ -5,9 +5,9 @@
  * the contributors API and the home repo's releases from the releases API.
  *
  * The Action counts with its own token, which sees public data only, so every
- * count is public by construction: searches name a public repo or org and say
- * is:public, and the year's PRs and repositories keep public repositories only.
- * The one exception is GitHub's own contribution count; see YearStats.
+ * count is public by construction: searches name a public repo or org, or say
+ * is:public, and the year's repositories keep public repositories only. The
+ * one exception is GitHub's own contribution count; see YearStats.
  */
 
 import { graphql, type FetchLike } from './fetch-contributions';
@@ -49,7 +49,7 @@ export interface YearStats {
    * public calendar page, not tested with such a token).
    */
   contributions: number;
-  /** Pull requests opened in public repositories. */
+  /** Pull requests opened in public repositories, forks included: one search. */
   pullRequests: number;
   /** Public repositories with commits. */
   repositories: number;
@@ -98,17 +98,15 @@ const MAX_PAGES = 50;
 const MAX_REPOS = 100;
 
 /**
- * The year so far, in one query. Asks for each repository's visibility and
- * counts only, never its name, so no private repository is named in the answer.
+ * The year so far, in one query: GitHub's count, and the repositories with
+ * commits. Asks for each repository's visibility only, never its name, so no
+ * private repository is named in the answer.
  */
 const YEAR_QUERY = `query($login:String!,$from:DateTime!,$to:DateTime!){
   user(login:$login){
     contributionsCollection(from:$from,to:$to){
       contributionCalendar{ totalContributions }
-      pullRequestContributionsByRepository(maxRepositories:${MAX_REPOS}){
-        repository{ isPrivate }
-        contributions{ totalCount }
-      }
+      totalRepositoriesWithContributedCommits
       commitContributionsByRepository(maxRepositories:${MAX_REPOS}){
         repository{ isPrivate }
       }
@@ -154,18 +152,26 @@ export function parseSearchPage(json: unknown, query: string): { total: number; 
   };
 }
 
-/** The year so far from a contributions collection, public repositories only. */
-export function parseYear(json: unknown, year: number): YearStats {
+/**
+ * GitHub's count and the public repositories with commits, from a
+ * contributions collection; the year's PRs come from a search instead.
+ */
+export function parseYear(json: unknown, year: number): Omit<YearStats, 'pullRequests'> {
   const collection = (json as any)?.data?.user?.contributionsCollection;
   const total = collection?.contributionCalendar?.totalContributions;
-  const pulls = collection?.pullRequestContributionsByRepository;
   const commits = collection?.commitContributionsByRepository;
-  if (typeof total !== 'number' || !Array.isArray(pulls) || !Array.isArray(commits)) {
+  if (typeof total !== 'number' || !Array.isArray(commits)) {
     throw new Error('Unexpected contributions response (check the login and the token).');
   }
-  if (pulls.length >= MAX_REPOS || commits.length >= MAX_REPOS) {
+  // The list stops at MAX_REPOS. Below that nothing can have been cut, and the
+  // collection's own count may also take in repositories the token cannot see,
+  // so it is only asked about a full list: complete if it counts exactly as many.
+  const withCommits = collection?.totalRepositoriesWithContributedCommits;
+  if (commits.length >= MAX_REPOS && withCommits !== commits.length) {
     throw new Error(
-      `A contributions list reached ${MAX_REPOS} repositories and may be cut short; refusing to publish a low count.`,
+      `The repositories with commits reached the ${MAX_REPOS}-entry limit and may be cut short ` +
+        `(the collection counts ${typeof withCommits === 'number' ? withCommits : 'none'}); ` +
+        'refusing to publish a low count.',
     );
   }
   const isPublic = (entry: any): boolean => {
@@ -173,12 +179,7 @@ export function parseYear(json: unknown, year: number): YearStats {
     if (typeof isPrivate !== 'boolean') throw new Error('A contributions entry has no repository visibility.');
     return !isPrivate;
   };
-  const pullRequests = pulls.filter(isPublic).reduce((sum: number, entry: any) => {
-    const count = entry?.contributions?.totalCount;
-    if (typeof count !== 'number') throw new Error('A pull request contributions entry has no count.');
-    return sum + count;
-  }, 0);
-  return { year, contributions: total, pullRequests, repositories: commits.filter(isPublic).length };
+  return { year, contributions: total, repositories: commits.filter(isPublic).length };
 }
 
 /**
@@ -197,7 +198,11 @@ export function summarizeReleases(list: unknown, repo: string): Releases {
       if (typeof release?.tag_name !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(at)) {
         throw new Error(`A published release of ${repo} has no tag or no date.`);
       }
-      return { tag: release.tag_name as string, at, prerelease: release.prerelease === true };
+      // A release that cannot say whether it is a pre-release must not pass as stable.
+      if (typeof release.prerelease !== 'boolean') {
+        throw new Error(`A published release of ${repo} has no pre-release flag.`);
+      }
+      return { tag: release.tag_name as string, at, prerelease: release.prerelease as boolean };
     })
     .sort((a, b) => a.at.localeCompare(b.at));
   const stable = published.filter((r) => !r.prerelease);
@@ -284,6 +289,9 @@ export async function fetchStats(
   const date = options.date ?? new Date().toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`"${date}" is not a YYYY-MM-DD date.`);
   const year = Number(date.slice(0, 4));
+  // The year so far, in UTC: the same boundary for the contributions and the year's PRs.
+  const yearStart = `${year}-01-01T00:00:00`;
+  const yearEnd = `${date}T23:59:59`;
   // is:public keeps every count to what the Action's public-only token sees, whoever runs it.
   const opened = (scope: string) => `is:pr is:public author:${config.login} ${scope}`;
   const merged = (scope: string) => `is:pr is:merged is:public author:${config.login} ${scope}`;
@@ -335,15 +343,27 @@ export async function fetchStats(
   refuseFewerOpened(homeOpened, homeMerged, config.home.repo);
   refuseFewerOpened(orgOpened, orgRepos.length, `org:${config.org.name}`);
 
-  const thisYear = parseYear(
+  const collection = parseYear(
     await graphql(
       YEAR_QUERY,
-      { login: config.login, from: `${year}-01-01T00:00:00Z`, to: `${date}T23:59:59Z` },
+      { login: config.login, from: `${yearStart}Z`, to: `${yearEnd}Z` },
       token,
       fetchImpl,
     ),
     year,
   );
+  // One search, so PRs opened against forks count too; contributions leave those out.
+  const yearPullRequests = await searchCount(
+    fetchImpl,
+    token,
+    `is:pr is:public author:${config.login} created:${yearStart}+00:00..${yearEnd}+00:00`,
+  );
+  const thisYear: YearStats = {
+    year: collection.year,
+    contributions: collection.contributions,
+    pullRequests: yearPullRequests,
+    repositories: collection.repositories,
+  };
   const releases = summarizeReleases(
     await listAll(fetchImpl, token, `/repos/${config.home.repo}/releases`, `releases of ${config.home.repo}`),
     config.home.repo,

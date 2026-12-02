@@ -36,17 +36,18 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-/** A contributions collection as GraphQL answers it: [isPrivate, PR count] per repository. */
-function yearResponse(total: number, pulls: [boolean, number][], commits: boolean[]): unknown {
+/**
+ * A contributions collection as GraphQL answers it: GitHub's count, whether each
+ * repository with commits is private, and the collection's own count of those
+ * repositories (null leaves it out).
+ */
+function yearResponse(total: number, commits: boolean[], withCommits: number | null = commits.length): unknown {
   return {
     data: {
       user: {
         contributionsCollection: {
           contributionCalendar: { totalContributions: total },
-          pullRequestContributionsByRepository: pulls.map(([isPrivate, totalCount]) => ({
-            repository: { isPrivate },
-            contributions: { totalCount },
-          })),
+          ...(withCommits === null ? {} : { totalRepositoriesWithContributedCommits: withCommits }),
           commitContributionsByRepository: commits.map((isPrivate) => ({ repository: { isPrivate } })),
         },
       },
@@ -120,6 +121,8 @@ function fakeGitHub(fake: Fake): FetchLike & { calls: string[]; headers: Headers
  */
 const HAPPY: Fake = {
   search: (q) => {
+    // The year's PRs: one public search, a PR opened against a fork included.
+    if (q.includes('created:')) return { items: items({ 'tools/alpha': 50, 'octo/box-fork': 7 }) };
     const isMerged = q.includes('is:merged');
     if (q.includes('repo:acme/box')) return { items: items({ 'acme/box': isMerged ? 3 : 5 }) };
     return isMerged
@@ -135,16 +138,7 @@ const HAPPY: Fake = {
     }
     return people(['lead', 50], ['ann', 9], ['octo', 2]);
   },
-  graphql: () =>
-    yearResponse(
-      500,
-      [
-        [false, 40],
-        [true, 7],
-        [false, 2],
-      ],
-      [false, true, false, false],
-    ),
+  graphql: () => yearResponse(500, [false, true, false, false]),
   releases: () => [
     release('v1.2.0', '2026-09-30T10:00:00Z'),
     release('v1.3.0-rc.1', '2026-10-05T08:00:00Z', { prerelease: true }),
@@ -193,43 +187,44 @@ describe('parseSearchPage', () => {
 });
 
 describe('parseYear', () => {
-  it('counts PRs and repositories in public repositories only, and takes GitHub’s contribution count', () => {
-    const year = parseYear(
-      yearResponse(
-        5061,
-        [
-          [false, 900],
-          [true, 104],
-          [false, 33],
-        ],
-        [false, true, true, false],
-      ),
-      2026,
-    );
-    expect(year).toEqual({ year: 2026, contributions: 5061, pullRequests: 933, repositories: 2 });
-  });
-
-  it('counts a quiet year as zero', () => {
-    expect(parseYear(yearResponse(0, [], []), 2027)).toEqual({
-      year: 2027,
-      contributions: 0,
-      pullRequests: 0,
-      repositories: 0,
+  it('counts public repositories with commits, and takes GitHub’s contribution count', () => {
+    expect(parseYear(yearResponse(5061, [false, true, true, false]), 2026)).toEqual({
+      year: 2026,
+      contributions: 5061,
+      repositories: 2,
     });
   });
 
-  it('refuses a list that reached its 100-repository cap, as it may be cut short', () => {
-    const full = Array.from({ length: 100 }, () => [false, 1] as [boolean, number]);
-    expect(() => parseYear(yearResponse(10, full, []), 2026)).toThrow(/100 repositories/);
-    const fullCommits = Array.from({ length: 100 }, () => false);
-    expect(() => parseYear(yearResponse(10, [], fullCommits), 2026)).toThrow(/100 repositories/);
+  it('counts a quiet year as zero', () => {
+    expect(parseYear(yearResponse(0, []), 2027)).toEqual({ year: 2027, contributions: 0, repositories: 0 });
+  });
+
+  it('accepts a complete list of exactly 100 repositories', () => {
+    const hundred = Array.from({ length: 100 }, (_, i) => i % 5 === 0);
+    expect(parseYear(yearResponse(900, hundred, 100), 2026).repositories).toBe(80);
+  });
+
+  it('refuses a list of 100 that the collection says was cut short', () => {
+    const hundred = Array.from({ length: 100 }, () => false);
+    expect(() => parseYear(yearResponse(900, hundred, 120), 2026)).toThrow(/cut short/);
+  });
+
+  it('refuses a list of 100 whose completeness it cannot establish', () => {
+    const hundred = Array.from({ length: 100 }, () => false);
+    expect(() => parseYear(yearResponse(900, hundred, null), 2026)).toThrow(/cut short/);
+  });
+
+  it('trusts a list below the cap, whatever the collection’s own count says', () => {
+    // Below the cap nothing can have been cut; the count may also take in
+    // repositories the token cannot see.
+    const listed = Array.from({ length: 24 }, () => false);
+    expect(parseYear(yearResponse(900, listed, 37), 2026).repositories).toBe(24);
   });
 
   it('throws on an unknown user or an unexpected shape', () => {
     expect(() => parseYear({ data: { user: null } }, 2026)).toThrow(/Unexpected contributions/);
-    const noVisibility = yearResponse(1, [[false, 1]], []) as any;
-    delete noVisibility.data.user.contributionsCollection.pullRequestContributionsByRepository[0].repository
-      .isPrivate;
+    const noVisibility = yearResponse(1, [false]) as any;
+    delete noVisibility.data.user.contributionsCollection.commitContributionsByRepository[0].repository.isPrivate;
     expect(() => parseYear(noVisibility, 2026)).toThrow(/visibility/);
   });
 });
@@ -257,6 +252,17 @@ describe('summarizeReleases', () => {
     });
   });
 
+  it('refuses a published release without a boolean pre-release flag', () => {
+    const noFlag = { tag_name: 'v1.0.0', published_at: '2026-05-01T09:00:00Z', draft: false };
+    expect(() => summarizeReleases([noFlag], 'acme/box')).toThrow(/pre-release flag/);
+    expect(() => summarizeReleases([{ ...noFlag, prerelease: 'no' }], 'acme/box')).toThrow(/pre-release flag/);
+  });
+
+  it('does not ask a draft for its pre-release flag, as drafts are left out', () => {
+    const draft = { tag_name: 'v2.0.0', published_at: null, draft: true };
+    expect(summarizeReleases([draft], 'acme/box')).toEqual({ count: 0, latest: null, first: null });
+  });
+
   it('throws on a release it cannot read', () => {
     expect(() => summarizeReleases({ message: 'Not Found' }, 'acme/box')).toThrow(/not a list/);
     expect(() => summarizeReleases([{ tag_name: 'v1' }], 'acme/box')).toThrow(/draft flag/);
@@ -273,7 +279,7 @@ describe('fetchStats', () => {
     expect(stats).toEqual({
       prompt: 'octo@home:~',
       date: '2026-10-12',
-      thisYear: { year: 2026, contributions: 500, pullRequests: 42, repositories: 3 },
+      thisYear: { year: 2026, contributions: 500, pullRequests: 57, repositories: 3 },
       home: {
         label: 'Box',
         repo: 'acme/box',
@@ -323,6 +329,29 @@ describe('fetchStats', () => {
     });
     // Visibility and counts only: no repository is ever named in the answer.
     expect(fetch.bodies[0]!.query).not.toMatch(/name/i);
+  });
+
+  it('counts the year’s PRs with one public search, on the same UTC boundary as the contributions', async () => {
+    const fetch = fakeGitHub(HAPPY);
+    const stats = await fetchStats(CONFIG, TOKEN, { fetch, date: '2026-10-12' });
+    const queries = fetch.calls
+      .map((u) => new URL(u))
+      .filter((u) => u.pathname === '/search/issues')
+      .map((u) => u.searchParams.get('q'));
+
+    expect(queries).toContain(
+      'is:pr is:public author:octo created:2026-01-01T00:00:00+00:00..2026-10-12T23:59:59+00:00',
+    );
+    expect(fetch.bodies[0]!.variables).toMatchObject({ from: '2026-01-01T00:00:00Z', to: '2026-10-12T23:59:59Z' });
+    expect(stats.thisYear.pullRequests).toBe(57);
+  });
+
+  it('fails when the search for the year’s PRs is incomplete', async () => {
+    const fetch = fakeGitHub({
+      ...HAPPY,
+      search: (q) => (q.includes('created:') ? { items: [], total: 9, incomplete: true } : HAPPY.search(q)),
+    });
+    await expect(fetchStats(CONFIG, TOKEN, { fetch, date: '2026-10-12' })).rejects.toThrow(/incomplete/);
   });
 
   it('pages through every release', async () => {
