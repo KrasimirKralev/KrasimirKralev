@@ -39,19 +39,27 @@ export function parseContributions(json: unknown): ContributionGrid {
   };
 }
 
-/** Fetch a user's contribution calendar via the GitHub GraphQL API. */
-export async function fetchContributions(
-  login: string,
+/** The fetch the GitHub clients call, so tests can hand them a fake. */
+export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * One query to the GitHub GraphQL API, shared by the game and the stats card.
+ * Throws on an HTTP error and on a GraphQL error, which arrives as a 200.
+ */
+export async function graphql(
+  query: string,
+  variables: Record<string, unknown>,
   token: string,
-): Promise<ContributionGrid> {
-  const res = await fetch('https://api.github.com/graphql', {
+  fetchImpl: FetchLike = (url, init) => fetch(url, init),
+): Promise<unknown> {
+  const res = await fetchImpl('https://api.github.com/graphql', {
     method: 'POST',
     headers: {
       Authorization: `bearer ${token}`,
       'Content-Type': 'application/json',
       'User-Agent': 'clawbox-claw-machine',
     },
-    body: JSON.stringify({ query: QUERY, variables: { login } }),
+    body: JSON.stringify({ query, variables }),
   });
 
   if (!res.ok) {
@@ -59,8 +67,16 @@ export async function fetchContributions(
   }
 
   const json = await res.json();
-  if ((json as any).errors) {
+  if ((json as any)?.errors) {
     throw new Error(`GitHub GraphQL errors: ${JSON.stringify((json as any).errors)}`);
   }
-  return parseContributions(json);
+  return json;
+}
+
+/** Fetch a user's contribution calendar via the GitHub GraphQL API. */
+export async function fetchContributions(
+  login: string,
+  token: string,
+): Promise<ContributionGrid> {
+  return parseContributions(await graphql(QUERY, { login }, token));
 }
