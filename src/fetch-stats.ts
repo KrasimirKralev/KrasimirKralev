@@ -1,12 +1,22 @@
 /**
- * Live profile stats: merged-PR counts from the search API and contributor
- * ranks from the contributors API, counted at build time so the README never
- * carries a number that has gone stale.
+ * Live profile stats, counted at build time so the README never carries a
+ * number that has gone stale: the year so far from the GraphQL contributions
+ * collection, PRs opened and merged from the search API, contributor ranks from
+ * the contributors API and the home repo's releases from the releases API.
+ *
+ * The Action counts with its own token, which sees public data only, so every
+ * count is public by construction: searches name a public repo or org and say
+ * is:public, and the year's PRs and repositories keep public repositories only.
+ * The one exception is GitHub's own contribution count; see YearStats.
  */
+
+import { graphql, type FetchLike } from './fetch-contributions';
+
+export type { FetchLike };
 
 export interface StatsConfig {
   login: string;
-  /** The shell prompt drawn above the numbers. */
+  /** The shell prompt the old terminal-style card drew; kept in the data, not drawn since the December redesign. */
   prompt: string;
   home: { repo: string; label: string };
   org: { name: string; label: string };
@@ -28,16 +38,49 @@ export interface Rank {
   of: number;
 }
 
+/** The calendar year so far, 1 January (UTC) to the day of the count. */
+export interface YearStats {
+  year: number;
+  /**
+   * GitHub's contribution count, as its calendar shows it to the token's
+   * viewer, so it can differ between tokens. A public-only token is expected
+   * to get the count the public profile shows, which includes private
+   * contributions as plain numbers when the user shares them (inferred from the
+   * public calendar page, not tested with such a token).
+   */
+  contributions: number;
+  /** Pull requests opened in public repositories. */
+  pullRequests: number;
+  /** Public repositories with commits. */
+  repositories: number;
+}
+
+export interface Releases {
+  /** Published releases: drafts left out, pre-releases counted. */
+  count: number;
+  /** The newest published release that is not a pre-release. */
+  latest: { tag: string; date: string } | null;
+  /** The day the first release was published, YYYY-MM-DD. */
+  first: string | null;
+}
+
+/** Totals only: this is printed to the public Action log and the PR summary. */
 export interface Stats {
   prompt: string;
   /** The day the numbers were counted, YYYY-MM-DD (UTC). */
   date: string;
-  home: { label: string; repo: string; merged: number; rank: Rank | null };
-  org: { label: string; name: string; merged: number; repos: number };
+  thisYear: YearStats;
+  home: {
+    label: string;
+    repo: string;
+    opened: number;
+    merged: number;
+    rank: Rank | null;
+    releases: Releases;
+  };
+  org: { label: string; name: string; opened: number; merged: number; repos: number };
   ranks: Rank[];
 }
-
-export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 export interface FetchStatsOptions {
   fetch?: FetchLike;
@@ -51,6 +94,27 @@ const PER_PAGE = 100;
 const SEARCH_CAP = 1000;
 /** A runaway-paging stop; the contributors API itself stops at a few hundred. */
 const MAX_PAGES = 50;
+/** The most repositories a contributions list returns; a full list may be cut short. */
+const MAX_REPOS = 100;
+
+/**
+ * The year so far, in one query. Asks for each repository's visibility and
+ * counts only, never its name, so no private repository is named in the answer.
+ */
+const YEAR_QUERY = `query($login:String!,$from:DateTime!,$to:DateTime!){
+  user(login:$login){
+    contributionsCollection(from:$from,to:$to){
+      contributionCalendar{ totalContributions }
+      pullRequestContributionsByRepository(maxRepositories:${MAX_REPOS}){
+        repository{ isPrivate }
+        contributions{ totalCount }
+      }
+      commitContributionsByRepository(maxRepositories:${MAX_REPOS}){
+        repository{ isPrivate }
+      }
+    }
+  }
+}`;
 
 /**
  * The user's rank among a repo's contributors, as GitHub's contributors API
@@ -87,6 +151,61 @@ export function parseSearchPage(json: unknown, query: string): { total: number; 
       if (!match) throw new Error(`A search result for "${query}" has no repository.`);
       return match[1]!;
     }),
+  };
+}
+
+/** The year so far from a contributions collection, public repositories only. */
+export function parseYear(json: unknown, year: number): YearStats {
+  const collection = (json as any)?.data?.user?.contributionsCollection;
+  const total = collection?.contributionCalendar?.totalContributions;
+  const pulls = collection?.pullRequestContributionsByRepository;
+  const commits = collection?.commitContributionsByRepository;
+  if (typeof total !== 'number' || !Array.isArray(pulls) || !Array.isArray(commits)) {
+    throw new Error('Unexpected contributions response (check the login and the token).');
+  }
+  if (pulls.length >= MAX_REPOS || commits.length >= MAX_REPOS) {
+    throw new Error(
+      `A contributions list reached ${MAX_REPOS} repositories and may be cut short; refusing to publish a low count.`,
+    );
+  }
+  const isPublic = (entry: any): boolean => {
+    const isPrivate = entry?.repository?.isPrivate;
+    if (typeof isPrivate !== 'boolean') throw new Error('A contributions entry has no repository visibility.');
+    return !isPrivate;
+  };
+  const pullRequests = pulls.filter(isPublic).reduce((sum: number, entry: any) => {
+    const count = entry?.contributions?.totalCount;
+    if (typeof count !== 'number') throw new Error('A pull request contributions entry has no count.');
+    return sum + count;
+  }, 0);
+  return { year, contributions: total, pullRequests, repositories: commits.filter(isPublic).length };
+}
+
+/**
+ * A repo's releases as the card tells them. Drafts are left out: only a token
+ * that can push sees them, so counting them would change the card with the token.
+ */
+export function summarizeReleases(list: unknown, repo: string): Releases {
+  if (!Array.isArray(list)) throw new Error(`Releases response for ${repo} is not a list.`);
+  const published = list
+    .filter((release: any) => {
+      if (typeof release?.draft !== 'boolean') throw new Error(`A release of ${repo} has no draft flag.`);
+      return !release.draft;
+    })
+    .map((release: any) => {
+      const at = String(release?.published_at ?? '');
+      if (typeof release?.tag_name !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(at)) {
+        throw new Error(`A published release of ${repo} has no tag or no date.`);
+      }
+      return { tag: release.tag_name as string, at, prerelease: release.prerelease === true };
+    })
+    .sort((a, b) => a.at.localeCompare(b.at));
+  const stable = published.filter((r) => !r.prerelease);
+  const latest = stable[stable.length - 1];
+  return {
+    count: published.length,
+    latest: latest ? { tag: latest.tag, date: latest.at.slice(0, 10) } : null,
+    first: published[0]?.at.slice(0, 10) ?? null,
   };
 }
 
@@ -142,16 +261,16 @@ async function searchCount(fetchImpl: FetchLike, token: string, query: string): 
   return parseSearchPage(await getJson(fetchImpl, searchUrl(query, 1, 1), token), query).total;
 }
 
-async function contributors(fetchImpl: FetchLike, token: string, repo: string): Promise<unknown[]> {
+/** Every item of a paged REST list, such as /repos/{repo}/contributors. */
+async function listAll(fetchImpl: FetchLike, token: string, path: string, what: string): Promise<unknown[]> {
   const all: unknown[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const url = `${API}/repos/${repo}/contributors?per_page=${PER_PAGE}&page=${page}`;
-    const list = await getJson(fetchImpl, url, token);
-    if (!Array.isArray(list)) throw new Error(`Contributors response for ${repo} is not a list.`);
+    const list = await getJson(fetchImpl, `${API}${path}?per_page=${PER_PAGE}&page=${page}`, token);
+    if (!Array.isArray(list)) throw new Error(`The ${what} response is not a list.`);
     all.push(...list);
     if (list.length < PER_PAGE) return all;
   }
-  throw new Error(`The contributors of ${repo} did not finish within ${MAX_PAGES} pages.`);
+  throw new Error(`The ${what} did not finish within ${MAX_PAGES} pages.`);
 }
 
 /** Count everything the stats card shows, live. Throws rather than guess. */
@@ -163,16 +282,26 @@ export async function fetchStats(
   const fetchImpl = options.fetch ?? ((url, init) => fetch(url, init));
   const warn = options.warn ?? ((message: string) => console.warn(message));
   const date = options.date ?? new Date().toISOString().slice(0, 10);
-  const merged = (scope: string) => `is:pr is:merged author:${config.login} ${scope}`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`"${date}" is not a YYYY-MM-DD date.`);
+  const year = Number(date.slice(0, 4));
+  // is:public keeps every count to what the Action's public-only token sees, whoever runs it.
+  const opened = (scope: string) => `is:pr is:public author:${config.login} ${scope}`;
+  const merged = (scope: string) => `is:pr is:merged is:public author:${config.login} ${scope}`;
+  const contributors = (repo: string) =>
+    listAll(fetchImpl, token, `/repos/${repo}/contributors`, `contributors of ${repo}`);
 
   const rankIn = async (repo: string): Promise<Rank | null> => {
-    const found = contributorRank(await contributors(fetchImpl, token, repo), config.login);
+    const found = contributorRank(await contributors(repo), config.login);
     if (!found) warn(`${config.login} is not among the contributors of ${repo}; its rank is left out.`);
     return found && { repo, ...found };
   };
 
+  // Merged before opened: a PR that merges in between is then in both counts,
+  // so opened can never come out below merged unless something is wrong.
   const homeMerged = await searchCount(fetchImpl, token, merged(`repo:${config.home.repo}`));
+  const homeOpened = await searchCount(fetchImpl, token, opened(`repo:${config.home.repo}`));
   const orgRepos = await searchRepos(fetchImpl, token, merged(`org:${config.org.name}`));
+  const orgOpened = await searchCount(fetchImpl, token, opened(`org:${config.org.name}`));
   const homeRank = await rankIn(config.home.repo);
   const ranks: Rank[] = [];
   for (const repo of config.rankRepos) {
@@ -195,14 +324,47 @@ export async function fetchStats(
     `org:${config.org.name}`,
     ranks.some((r) => r.repo.startsWith(`${config.org.name}/`)),
   );
+  const refuseFewerOpened = (openedCount: number, mergedCount: number, where: string) => {
+    if (openedCount < mergedCount) {
+      throw new Error(
+        `The search API found ${openedCount} PRs opened by ${config.login} in ${where} ` +
+          `but ${mergedCount} merged; refusing to publish counts that disagree.`,
+      );
+    }
+  };
+  refuseFewerOpened(homeOpened, homeMerged, config.home.repo);
+  refuseFewerOpened(orgOpened, orgRepos.length, `org:${config.org.name}`);
+
+  const thisYear = parseYear(
+    await graphql(
+      YEAR_QUERY,
+      { login: config.login, from: `${year}-01-01T00:00:00Z`, to: `${date}T23:59:59Z` },
+      token,
+      fetchImpl,
+    ),
+    year,
+  );
+  const releases = summarizeReleases(
+    await listAll(fetchImpl, token, `/repos/${config.home.repo}/releases`, `releases of ${config.home.repo}`),
+    config.home.repo,
+  );
 
   return {
     prompt: config.prompt,
     date,
-    home: { label: config.home.label, repo: config.home.repo, merged: homeMerged, rank: homeRank },
+    thisYear,
+    home: {
+      label: config.home.label,
+      repo: config.home.repo,
+      opened: homeOpened,
+      merged: homeMerged,
+      rank: homeRank,
+      releases,
+    },
     org: {
       label: config.org.label,
       name: config.org.name,
+      opened: orgOpened,
       merged: orgRepos.length,
       repos: new Set(orgRepos).size,
     },
