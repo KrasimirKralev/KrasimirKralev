@@ -28,6 +28,7 @@ there.
 krasi@plovdiv:~$ cat team.txt
 humans ........... 1
 AI agents ........ enough to need a rota
+hardware ......... two ClawBoxes on my desk; every fix runs there first
 stand-ups ........ 0 (they leave hand-over notes instead)
 code review ...... every line, theirs and mine
 ```
