@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="846" height="436" viewBox="0 0 846 436" role="img" aria-labelledby="stats-title stats-desc">
+<title id="stats-title">2026 so far: 5,400 contributions, 987 PRs opened in public repositories, commits in 24 public repositories</title>
+<desc id="stats-desc">ClawBox: 813 PRs opened, 762 merged, #1 of 13 contributors. OpenClaw: 131 PRs opened, 93 merged across 7 repositories; #4 of 63 contributors in openclaw/mcporter, #3 of 19 contributors in openclaw/lobster. Now shipping ClawBox v4.4.2, released 5 Dec 2026; 31 releases since March. Recounted daily from the GitHub API, as of 11 Dec 2026.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}
+.w,.n{fill:#59636e}.l,.v,.f{fill:#1f2328;font-weight:600}.v{letter-spacing:-.02em}
+</style>
+<rect x=".5" y=".5" width="845" height="435" rx="6" fill="#ffffff" stroke="#d1d9e0"/>
+<rect x="24" y="156" width="798" height="1" fill="#d1d9e0"/>
+<rect x="24" y="337" width="798" height="1" fill="#d1d9e0"/>
+<rect x="1" y="395" width="844" height="1" fill="#d1d9e0"/>
+<text x="24" y="34" xml:space="preserve"><tspan class="l" font-size="14">2026 so far</tspan></text>
+<text x="24" y="83" xml:space="preserve"><tspan class="v" font-size="40">5,400</tspan></text>
+<text x="24" y="109" xml:space="preserve"><tspan class="w" font-size="14">contributions</tspan></text>
+<text x="343" y="83" xml:space="preserve"><tspan class="v" font-size="40">987</tspan></text>
+<text x="343" y="109" xml:space="preserve"><tspan class="w" font-size="14">PRs opened in public repos</tspan></text>
+<text x="662" y="83" xml:space="preserve"><tspan class="v" font-size="40">24</tspan></text>
+<text x="662" y="109" xml:space="preserve"><tspan class="w" font-size="14">public repos</tspan></text>
+<text x="662" y="129" xml:space="preserve"><tspan class="w" font-size="14">with commits</tspan></text>
+<text x="24" y="189" xml:space="preserve"><tspan class="l" font-size="14">ClawBox</tspan></text>
+<text x="343" y="189" xml:space="preserve"><tspan class="l" font-size="14">OpenClaw</tspan></text>
+<text x="24" y="238" xml:space="preserve"><tspan class="v" font-size="40">813</tspan></text>
+<text x="24" y="264" xml:space="preserve"><tspan class="w" font-size="14">PRs opened</tspan></text>
+<text x="184" y="238" xml:space="preserve"><tspan class="v" font-size="40">762</tspan></text>
+<text x="184" y="264" xml:space="preserve"><tspan class="w" font-size="14">merged</tspan></text>
+<text x="343" y="238" xml:space="preserve"><tspan class="v" font-size="40">131</tspan></text>
+<text x="343" y="264" xml:space="preserve"><tspan class="w" font-size="14">PRs opened</tspan></text>
+<text x="503" y="238" xml:space="preserve"><tspan class="v" font-size="40">93</tspan></text>
+<text x="503" y="264" xml:space="preserve"><tspan class="w" font-size="14">merged</tspan></text>
+<text x="662" y="238" xml:space="preserve"><tspan class="v" font-size="40">7</tspan></text>
+<text x="662" y="264" xml:space="preserve"><tspan class="w" font-size="14">repositories</tspan></text>
+<text x="24" y="290" xml:space="preserve"><tspan class="f" font-size="14">#1 of 13</tspan><tspan class="w" font-size="14"> contributors</tspan></text>
+<text x="343" y="290" xml:space="preserve"><tspan class="w" font-size="13">#4 of 63 contributors in openclaw/mcporter</tspan></text>
+<text x="343" y="310" xml:space="preserve"><tspan class="w" font-size="13">#3 of 19 contributors in openclaw/lobster</tspan></text>
+<text x="24" y="370" xml:space="preserve"><tspan class="l" font-size="14">Now shipping</tspan><tspan class="w" font-size="14">   </tspan><tspan class="f" font-size="14">ClawBox v4.4.2</tspan><tspan class="w" font-size="14">, released 5 Dec 2026 · </tspan><tspan class="f" font-size="14">31</tspan><tspan class="w" font-size="14"> releases since March</tspan></text>
+<text x="24" y="420" xml:space="preserve"><tspan class="n" font-size="12">Recounted daily from the GitHub API · as of 11 Dec 2026</tspan></text>
+</svg>
