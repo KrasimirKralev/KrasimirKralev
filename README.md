@@ -33,16 +33,6 @@ stand-ups ........ 0 (they leave hand-over notes instead)
 code review ...... every line, theirs and mine
 ```
 
-<!-- The stats card, recounted every day by .github/workflows/claw.yml from the GitHub API. -->
-<picture>
-  <source
-    media="(prefers-color-scheme: dark)"
-    srcset="https://raw.githubusercontent.com/KrasimirKralev/KrasimirKralev/output/stats-dark.svg" />
-  <img
-    alt="My work in numbers, recounted daily from the GitHub API: contributions, pull requests and public repositories so far this year; pull requests opened and merged in ClawBox and OpenClaw, with my contributor ranks; and the latest ClawBox release"
-    src="https://raw.githubusercontent.com/KrasimirKralev/KrasimirKralev/output/stats.svg" />
-</picture>
-
 ## ClawBox
 
 <table>
@@ -118,4 +108,4 @@ agents     Claude · OpenClaw · Hermes
 
 ## Contact
 
-[krasi@idrobots.com](mailto:krasi@idrobots.com) · [krasikralev.com](https://krasikralev.com) · I reply myself, not one of the agents.
+[krasi@idrobots.com](mailto:krasi@idrobots.com) · [krasikralev.com](https://krasikralev.com)
