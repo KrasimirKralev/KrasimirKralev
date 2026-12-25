@@ -10,7 +10,7 @@
       src="https://raw.githubusercontent.com/KrasimirKralev/KrasimirKralev/output/claw-light.svg" />
   </picture></a>
   <br />
-  <sub>Put it on your own profile: <a href="https://github.com/KrasimirKralev/contribution-invaders">Contribution Invaders</a>, a GitHub Action</sub>
+  <sub>Put the game on your own profile with <a href="https://github.com/KrasimirKralev/contribution-invaders">Contribution Invaders</a>, a GitHub Action (with a ship in place of the crab)</sub>
 </div>
 
 ```console
