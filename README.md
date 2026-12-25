@@ -1,14 +1,16 @@
 <!-- Contribution invaders — a self-playing game regenerated daily from my
      real contribution graph. Source in src/; built by .github/workflows/claw.yml. -->
 <div align="center">
-  <picture>
+  <a href="https://github.com/KrasimirKralev/contribution-invaders"><picture>
     <source
       media="(prefers-color-scheme: dark)"
       srcset="https://raw.githubusercontent.com/KrasimirKralev/KrasimirKralev/output/claw-dark.svg" />
     <img
       alt="My GitHub contribution graph as space invaders: every day I contributed is an invader and empty days are dim dots; the ClawBox crab shoots them down one by one"
       src="https://raw.githubusercontent.com/KrasimirKralev/KrasimirKralev/output/claw-light.svg" />
-  </picture>
+  </picture></a>
+  <br />
+  <sub>Put the game on your own profile with <a href="https://github.com/KrasimirKralev/contribution-invaders">Contribution Invaders</a>, a GitHub Action (with a ship in place of the crab)</sub>
 </div>
 
 ```console
@@ -63,7 +65,7 @@ code review ...... every line, theirs and mine
           <img src="https://raw.githubusercontent.com/openclaw/openclaw/main/docs/assets/openclaw-banner-light.png" width="380" alt="OpenClaw" />
         </picture>
       </a><br />
-      <b>OpenClaw</b> · <a href="https://github.com/search?q=is%3Apr+is%3Amerged+author%3AKrasimirKralev+org%3Aopenclaw&type=pullrequests">my merged PRs</a>
+      <b>OpenClaw</b> · <a href="https://github.com/search?q=is%3Apr+is%3Amerged+author%3AKrasimirKralev+org%3Aopenclaw&type=pullrequests">more than 100 merged PRs</a>
     </td>
     <td width="50%" align="center">
       <a href="https://github.com/NousResearch/hermes-agent/pulls?q=is%3Apr+author%3AKrasimirKralev">
@@ -95,7 +97,24 @@ code review ...... every line, theirs and mine
   </tr>
 </table>
 
-<sub>Off the clock: <a href="https://harvest-hollow.up.railway.app">Harness Hollow</a>, a cozy co-op farming game in the browser, and <a href="https://github.com/KrasimirKralev/contribution-invaders">Contribution Invaders</a>, the game at the top of this page.</sub>
+## Music and games
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="https://github.com/KrasimirKralev/krasibeats"><img src="https://raw.githubusercontent.com/KrasimirKralev/krasibeats/main/docs/media/window.png" width="380" alt="KrasiBeats: guitar, bass and drum tracks over a mixer, with the agent's pop-up open" /></a>
+    </td>
+    <td width="50%" align="center">
+      <a href="https://harvest-hollow.up.railway.app"><img src="https://raw.githubusercontent.com/KrasimirKralev/harvest-hollow/main/docs/media/hero.jpg" width="380" alt="Harness Hollow: a small farm with vegetable beds, seen from above" /></a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><b>KrasiBeats</b><br />a music studio for Linux that you play and your AI agent can drive<br /><a href="https://github.com/KrasimirKralev/krasibeats">code</a> · <a href="https://github.com/KrasimirKralev/krasibeats/releases/latest">download</a></td>
+    <td align="center"><b>Harness Hollow</b><br />a cozy co-op farming game for two, in the browser<br /><a href="https://harvest-hollow.up.railway.app">play</a> · <a href="https://github.com/KrasimirKralev/harvest-hollow">code</a></td>
+  </tr>
+</table>
+
+<sub>Also: <a href="https://github.com/KrasimirKralev/mariachi-forever-guide">Mariachi Forever Guide</a>, a helper for WoW Forever that knows your character.</sub>
 
 ## Stack
 
